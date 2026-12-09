@@ -5,6 +5,7 @@
 #include "RedsandImpactVFX.h"
 #include "RedsandMaterialColor.h"
 #include "RedsandUpdateScope.h"
+#include "RedsandVirtualHook.h"
 #include <RE/N/NiFloatExtraData.h>
 #include <RE/N/NiFloatInterpolator.h>
 #include <RE/N/NiFloatData.h>
@@ -20,9 +21,9 @@ namespace RedsandAppearance
 	namespace
 	{
 		using UpdateFunction = void (*)(RE::NiNode*, RE::NiUpdateData&, std::uint32_t);
-		REL::Relocation<UpdateFunction> downward, selected, rigid;
+		std::atomic<UpdateFunction> downward{}, selected{}, rigid{};
 		using FloatUpdate = bool (*)(RE::NiFloatInterpolator*, float, RE::NiObjectNET*, float&);
-		REL::Relocation<FloatUpdate> floatUpdate;
+		std::atomic<FloatUpdate> floatUpdate{};
 		RE::BSEffectShaderProperty* EffectShader(RE::BSGeometry* geometry)
 		{
 			return geometry ? netimmerse_cast<RE::BSEffectShaderProperty*>(geometry->GetGeometryRuntimeData().shaderProperty.get()) : nullptr;
@@ -42,7 +43,7 @@ namespace RedsandAppearance
 
 		bool UpdateFloat(RE::NiFloatInterpolator* self, float time, RE::NiObjectNET* target, float& value)
 		{
-			const bool result = floatUpdate(self, time, target, value);
+			const bool result = floatUpdate.load(std::memory_order_acquire)(self, time, target, value);
 			const auto* data = self->floatData.get();
 			if (result && data && data->keys && data->numKeys >= 5 && data->numKeys <= 128 && data->keySize == sizeof(RE::NiFloatKey) && data->type == RE::NiFloatKey::KeyType::kLink) {
 				auto* k0 = data->keys;
@@ -219,23 +220,28 @@ namespace RedsandAppearance
 			original(root, data, arg);
 			Apply(root, config);
 		}
-		void Downward(RE::NiNode* root, RE::NiUpdateData& data, std::uint32_t arg) { UpdateOwned(downward.get(), root, data, arg); }
-		void Selected(RE::NiNode* root, RE::NiUpdateData& data, std::uint32_t arg) { UpdateOwned(selected.get(), root, data, arg); }
-		void Rigid(RE::NiNode* root, RE::NiUpdateData& data, std::uint32_t arg) { UpdateOwned(rigid.get(), root, data, arg); }
+		void Downward(RE::NiNode* root, RE::NiUpdateData& data, std::uint32_t arg) { UpdateOwned(downward.load(std::memory_order_acquire), root, data, arg); }
+		void Selected(RE::NiNode* root, RE::NiUpdateData& data, std::uint32_t arg) { UpdateOwned(selected.load(std::memory_order_acquire), root, data, arg); }
+		void Rigid(RE::NiNode* root, RE::NiUpdateData& data, std::uint32_t arg) { UpdateOwned(rigid.load(std::memory_order_acquire), root, data, arg); }
 	}
 	void Install()
 	{
 		static std::once_flag once;
 		std::call_once(once, [] {
-			REL::Relocation<std::uintptr_t> table{ RE::VTABLE_NiNode[0] };
-
-
-			downward = table.write_vfunc(0x2C, Downward);
-			selected = table.write_vfunc(0x2D, Selected);
-			rigid = table.write_vfunc(0x2E, Rigid);
-			REL::Relocation<std::uintptr_t> floats{ RE::VTABLE_NiFloatInterpolator[0] };
-			floatUpdate = floats.write_vfunc(0x29, UpdateFloat);
-			logger::info("Redsand continuous VFX controls installed: brightness=0..20 density=0..10 size=.05..10; tagged curve outputs only");
+			const REL::Relocation<void**> nodes{ RE::VTABLE_NiNode[0] };
+			const REL::Relocation<void**> floats{ RE::VTABLE_NiFloatInterpolator[0] };
+			const auto install = [](const char* name, void** slot, auto hook, auto& original) {
+				const auto result = InstallForwarder(slot, hook, original);
+				if (result != HookInstallResult::installed) {
+					logger::warn("Redsand scene hook {} installation status {}", name, static_cast<int>(result));
+				}
+				return result == HookInstallResult::installed ? 1 : 0;
+			};
+			int installed = install("NiNode downward", nodes.get() + 0x2C, Downward, downward);
+			installed += install("NiNode selected", nodes.get() + 0x2D, Selected, selected);
+			installed += install("NiNode rigid", nodes.get() + 0x2E, Rigid, rigid);
+			installed += install("NiFloatInterpolator update", floats.get() + 0x29, UpdateFloat, floatUpdate);
+			logger::info("Redsand continuous VFX controls installed: brightness=0..20 density=0..10 size=.05..10; tagged curve outputs only; hooks={}/4", installed);
 		});
 	}
 }

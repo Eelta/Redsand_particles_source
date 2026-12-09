@@ -1,5 +1,6 @@
 #include "../source/RedsandSettings.h"
 #include "../source/RedsandMaterialColor.h"
+#include "../source/RedsandMeleeStyle.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -29,6 +30,7 @@ struct Trail
 {
 	bool redsandLegacyTrail = false;
 	bool redsandReleasedSelected = false;
+	bool redsandJumpAttack = false;
 	float redsandPointMaterialBrightness = 0.f;
 	RedsandSettings::Config redsandConfig;
 	Color redsandInheritedColor{ .025f, .080f, .650f, 1.f };
@@ -101,4 +103,9 @@ int main()
 	depleted.Update(&geometry, &white);
 	Check(std::abs(white.baseColorScale * .65f - 14.04f * .75f) < .0001f,
 		"red arc brightness changed the dots' independently resolved material brightness");
+	depleted.redsandJumpAttack = true;
+	depleted.redsandConfig.colors[static_cast<unsigned>(RedsandSettings::ColorTarget::Melee)] = { true, { .2f, 1.f, .1f } };
+	depleted.Update(&geometry, &white);
+	Check(white.baseColor.green == 1.f && white.baseColor.red == .2f && white.baseColor.alpha == .27f,
+		"the jump particles ignored the custom melee tint or reset fade alpha");
 }

@@ -233,6 +233,46 @@ float StreamDensity(const Stream& stream, float density) { const auto config = R
 		return stream;
 	}
 
+	void ReleaseRingFollowsTheFirstMeasuredDirection()
+	{
+		const Vec3 launch{ 12.f, 17.f, 32.f };
+		const Vec3 step{ 0.f, -32.f, 13.f };
+		const Vec3 staleVelocity{ 2000.f, 0.f, 0.f };
+		const auto direction = Redsand::Bow::ReleaseDirection(step, true, staleVelocity, staleVelocity);
+		const auto fallback = Redsand::Bow::ReleaseDirection(step, false, { 0.f, 0.f, 400.f }, staleVelocity);
+		Check(fallback.z == 1.f, "a discontinuity overrode the new velocity");
+		const auto beforeImpact = Redsand::Bow::ReleaseDirection({}, false, {}, staleVelocity);
+		Check(beforeImpact.x == 1.f, "an immediate impact discarded the last usable velocity");
+
+		for (const bool coalesced : { false, true }) {
+			Reset();
+			auto birth = Sample(1, 10);
+			birth.from = birth.to = launch;
+			birth.direction = Redsand::Bow::ReleaseDirection({}, true, {}, {});
+			auto moving = Sample(1, 11);
+			moving.from = launch;
+			moving.to = launch + step;
+			moving.direction = direction;
+			moving.livingTime = 0.02f;
+			if (coalesced) {
+				pendingSamples.Push(moving);
+				pendingSamples.Push(birth);
+				ReplayPending();
+			} else {
+				ProcessArrow(birth, 1.f, true, false);
+				Check(Find(1) && Count(*Find(1), Kind::Ring) == 0, "undirected birth emitted the ring too early");
+				ProcessArrow(moving, 1.f, true, false);
+			}
+			Check(Find(1) && Count(*Find(1), Kind::Ring) == 384, "a usable direction did not produce exactly one ring");
+			for (const auto& particle : Find(1)->simulation.Particles()) {
+				if (particle.kind == Kind::Ring) {
+					Check(std::abs((particle.position - launch).Dot(step.Unit())) < 0.001f,
+						"the ring followed stale velocity or shifted away from its release origin");
+				}
+			}
+		}
+	}
+
 	void FullBudgetKeepsAcceptingShotsAndDoesNotReplayEvictedArrows()
 	{
 		Reset();
@@ -976,6 +1016,7 @@ float StreamDensity(const Stream& stream, float density) { const auto config = R
 int main() try
 {
         HomepageDisablesLegacyBowStreams();
+	ReleaseRingFollowsTheFirstMeasuredDirection();
 	FullBudgetKeepsAcceptingShotsAndDoesNotReplayEvictedArrows();
 	FailedSpawnRetriesWithoutCancellingTheNextDraw();
 	OlderWorkerSampleCannotCancelANewerDraw();

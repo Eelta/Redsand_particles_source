@@ -34,6 +34,13 @@ const auto redsandRequestedMesh = redsandConfig.diagnostics ? trailMeshPath : st
 		redsandReleasedSelected = redsandReleasedSelected && Redsand::Weapons::IsParticleMesh(trailMeshPath);
 		if (redsandReleasedSelected) { trailMeshPath = "RedsandSwingTrail/Arc.nif"; }
 		redsandParticleSelected = Redsand::Weapons::IsParticleMesh(trailMeshPath);
+		if (redsandJumpAttack && !redsandParticleSelected) {
+			const auto& tint = Redsand::Weapons::MeleeTrailColor(redsandConfig, redsandConfig.swordReleasedTrail, true);
+			if (tint.custom) {
+				baseColorOverride = RE::NiColorA{ tint.rgb[0], tint.rgb[1], tint.rgb[2],
+					baseColorOverride ? baseColorOverride->alpha : Settings::fTrailDefaultBaseColorA };
+			}
+		}
 		if (redsandConfig.diagnostics) {
 			RedsandLog::info("Redsand melee scope: actor={:08X} player={} weapon={:08X} weaponType={} profile={} enabled={} playerEnabled={} npcEnabled={} allowed={} requested={} resolved={}",
 				redsandActor ? redsandActor->GetFormID() : 0, redsandActorIsPlayer,

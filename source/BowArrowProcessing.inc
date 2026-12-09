@@ -131,7 +131,15 @@ bool Allowed(RE::Actor* actor)
 				shot->second.rendererResident = true;
 				if (chargedColor) { stream->color = *chargedColor; }
 				stream->projectile = sample.handle;
-				if (firstStream && rings && sample.livingTime <= 0.25f) { stream->simulation.Ring(origin, sample.direction, StreamDensity(*stream, density), sample.power); }
+				shot->second.releaseRingPending = firstStream && rings && sample.livingTime <= 0.25f;
+			}
+			if (shot->second.releaseRingPending) {
+				if (!rings || sample.livingTime > 0.25f) {
+					shot->second.releaseRingPending = false;
+				} else if (HasFlightDirection(sample.direction)) {
+					stream->simulation.Ring(stream->tip, sample.direction, StreamDensity(*stream, density), sample.power);
+					shot->second.releaseRingPending = false;
+				}
 			}
 			if (trails) {
 				if (sample.path.Size()) { stream->simulation.Trail(sample.path, StreamDensity(*stream, density)); }

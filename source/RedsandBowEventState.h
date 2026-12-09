@@ -52,6 +52,7 @@ namespace Redsand::Bow
 		float lastLivingTime = -1.f;
 		std::uint64_t lastSampleSequence = 0;
 		bool releaseConsumed = false;
+		bool releaseRingPending = false;
 		bool streamCreated = false;
 		bool allowRendererRecovery = false;
 		bool rendererResident = false;

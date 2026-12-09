@@ -25,6 +25,19 @@ namespace Redsand::Bow
 		Vec3 Unit() const { const float n = Length(); return n > 0.0001f ? *this * (1.f / n) : Vec3{ 0.f, 1.f, 0.f }; }
 	};
 
+	inline bool HasFlightDirection(Vec3 direction)
+	{
+		const float squareLength = direction.Dot(direction);
+		return std::isfinite(squareLength) && squareLength > 0.000001f;
+	}
+
+	inline Vec3 ReleaseDirection(Vec3 displacement, bool continuous, Vec3 velocityAfter, Vec3 velocityBefore)
+	{
+		if (continuous && HasFlightDirection(displacement)) { return displacement.Unit(); }
+		if (HasFlightDirection(velocityAfter)) { return velocityAfter.Unit(); }
+		return HasFlightDirection(velocityBefore) ? velocityBefore.Unit() : Vec3{};
+	}
+
 	enum class Kind { Gather, Ring, Trail };
 	enum class TrailStyle { Default, VanillaBow, VanillaCrossbow };
 
@@ -191,7 +204,7 @@ namespace Redsand::Bow
 
 		void Ring(Vec3 origin, Vec3 direction, float density, float power)
 		{
-			if (!origin.Finite() || !direction.Finite() || !ValidDensity(density)) { return; }
+			if (!origin.Finite() || !HasFlightDirection(direction) || !ValidDensity(density)) { return; }
 			const Vec3 forward = direction.Unit();
 			const Vec3 right = forward.Cross(std::abs(forward.z) < 0.9f ? Vec3{ 0.f, 0.f, 1.f } : Vec3{ 1.f, 0.f, 0.f }).Unit();
 			const Vec3 up = right.Cross(forward).Unit();
@@ -205,7 +218,7 @@ namespace Redsand::Bow
 				p.kind = Kind::Ring;
 				p.position = origin + radial * Range(4.55f, 8.19f);
 
-				p.velocity = (radial * Range(177.45f, 213.85f) + forward * Range(100.f, 140.f)) * strength;
+				p.velocity = (radial * Range(177.45f, 213.85f) + forward * 120.f) * strength;
 				p.lifetime = Range(1.1f, 1.5f);
 				p.radius = Range(1.1f, 1.95f);
 				particles.push_back(p);

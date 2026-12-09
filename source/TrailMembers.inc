@@ -57,6 +57,7 @@ bool UpdateRedsandSwingTrail(float delta);
 	bool redsandChecked = false;
 	bool redsandManaged = false;
 	bool redsandLegacyTrail = false;
+	bool redsandJumpAttack = false;
 	bool redsandActorIsPlayer = false;
 	bool redsandScopeAllowed = false;
 	RedsandDrainState redsandDrain;

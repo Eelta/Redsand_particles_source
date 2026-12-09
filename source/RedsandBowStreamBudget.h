@@ -127,11 +127,14 @@ namespace Redsand::Bow
 				if (sample.sequence < queued.sequence) {
 					queued.continuous = queued.continuous && (sample.to - queued.from).Length() <= 128.f;
 					queued.from = sample.from;
-					queued.direction = sample.direction;
+					if (HasFlightDirection(sample.direction)) { queued.direction = sample.direction; }
 					queued.sequence = sample.sequence;
 					queued.livingTime = sample.livingTime;
 					queued.weaponID = sample.weaponID;
 					queued.power = sample.power;
+				}
+				if (!HasFlightDirection(queued.direction) && sample.livingTime <= 0.25f) {
+					queued.direction = sample.direction;
 				}
 				if (sample.lastSequence > queued.lastSequence) {
 					queued.continuous = queued.continuous && (sample.from - queued.to).Length() <= 128.f;

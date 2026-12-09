@@ -82,6 +82,22 @@ namespace Redsand::Weapons
 		return !staff && config.swordReleasedTrail && (player ? config.redsand.player : config.redsand.npc);
 	}
 
+	constexpr bool IsBFCOJumpAttack(std::string_view animation)
+	{
+		const auto filename = animation.substr(animation.find_last_of("/\\") + 1);
+		return detail::EqualASCII(filename, "BFCO_JumpAttack.hkx") ||
+			detail::EqualASCII(filename, "BFCO_JumpAttackPower.hkx");
+	}
+
+	constexpr const RedsandSettings::EffectColor& MeleeTrailColor(const RedsandSettings::Config& config,
+		bool redsandLayer, bool jumpAttack)
+	{
+		const auto& ordinary = config.colors[static_cast<unsigned>(RedsandSettings::ColorTarget::Melee)];
+		const auto& preferred = redsandLayer ? config.redsand.color : ordinary;
+		if (!jumpAttack || preferred.custom) { return preferred; }
+		return redsandLayer ? ordinary : config.redsand.color;
+	}
+
 	constexpr bool IsParticleMesh(std::string_view path)
 	{
 		for (const auto prefix : std::array<std::string_view, 2>{ "Data/Meshes/", "Meshes/" }) {

@@ -740,6 +740,7 @@ namespace RedsandBowParticles
 				data.weaponSource && (data.weaponSource->IsBow() || data.weaponSource->IsCrossbow() || rapidComboShot) && arrow->GetMissileRuntimeData().impactResult == RE::ImpactResult::kNone &&
 				!data.flags.any(RE::Projectile::Flags::kDestroyed, RE::Projectile::Flags::kProcessedImpacts);
 			ArrowSample sample;
+			Vec3 velocityBefore;
 			if (capture) {
 				std::lock_guard lock(sampleLock);
 				capture = enabled.load(std::memory_order_relaxed) && sampleGeneration == generation.load();
@@ -758,7 +759,7 @@ namespace RedsandBowParticles
 						sample.weaponID = data.weaponSource->GetFormID();
 						if (auto* cell = arrow->GetParentCell()) { sample.cellID = cell->GetFormID(); }
 						sample.from = ToVec(arrow->GetPosition());
-						sample.direction = ToVec(data.velocity);
+						velocityBefore = ToVec(data.velocity);
 						sample.delta = delta;
 						sample.power = data.power;
 					}
@@ -767,13 +768,20 @@ namespace RedsandBowParticles
 			originalArrowUpdate(arrow, delta);
 			if (capture) {
 				sample.to = ToVec(arrow->GetPosition());
-				const float distance = (sample.to - sample.from).Length();
-				const float expected = sample.direction.Length() * sample.delta;
+				const auto displacement = sample.to - sample.from;
+				const auto velocityAfter = ToVec(data.velocity);
+				const float distance = displacement.Length();
+				const float beforeSpeed = HasFlightDirection(velocityBefore) ? velocityBefore.Length() : 0.f;
+				const float afterSpeed = HasFlightDirection(velocityAfter) ? velocityAfter.Length() : 0.f;
+				const float expected = std::max(beforeSpeed, afterSpeed) * sample.delta;
 
 				sample.continuous = distance <= 2048.f || (std::isfinite(expected) && distance <= expected * 1.5f + 128.f);
-				if (sample.direction.Length() < 0.001f) { sample.direction = sample.to - sample.from; }
 				sample.flying = arrow->GetMissileRuntimeData().impactResult == RE::ImpactResult::kNone &&
 					!data.flags.any(RE::Projectile::Flags::kDestroyed, RE::Projectile::Flags::kProcessedImpacts);
+				if (sample.livingTime <= 0.25f) {
+					const bool plausibleFlight = sample.continuous && (expected <= 0.f || distance <= expected * 1.5f + 128.f);
+					sample.direction = ReleaseDirection(displacement, plausibleFlight, sample.flying ? velocityAfter : Vec3{}, velocityBefore);
+				}
 
 				std::lock_guard lock(sampleLock);
 				if (sampleGeneration == generation.load()) {

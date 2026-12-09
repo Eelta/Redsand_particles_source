@@ -17,7 +17,7 @@ namespace RedsandSettings
 	Config Get() { return scopeConfig; }
 }
 
-namespace Settings { std::string attackTrailMeshPath; }
+namespace Settings { std::string attackTrailMeshPath; float fTrailDefaultBaseColorA = 0.8f; }
 namespace RedsandLog
 {
 	unsigned informationLogs = 0;
@@ -26,6 +26,8 @@ namespace RedsandLog
 
 namespace RE
 {
+	using BSFixedString = std::string;
+	using hkStringPtr = std::string;
 	struct BSResourceNiBinaryStream
 	{
 		inline static bool available = true;
@@ -138,6 +140,8 @@ namespace RE
 		WEAPON_TYPE type = WEAPON_TYPE::kOneHandSword;
 		bool warhammer = false;
 		WEAPON_TYPE GetWeaponType() const { return type; }
+		bool IsMelee() const { return type != WEAPON_TYPE::kStaff; }
+		bool IsHandToHandMelee() const { return false; }
 		bool HasKeywordString(std::string_view name) const { return warhammer && name == "WeapTypeWarhammer"; }
 		std::uint32_t GetFormID() const { return 0x123; }
 		template <class T> T* As() { return static_cast<T*>(this); }
@@ -148,6 +152,7 @@ namespace RE
 	{
 	public:
 		bool player = false;
+		const char* animation = nullptr;
 		bool IsPlayerRef() const { return player; }
 		std::uint32_t GetFormID() const { return player ? 0x14 : 0x456; }
 	};
@@ -187,6 +192,12 @@ namespace Redsand::Weapons
 
 namespace Utils
 {
+	bool GetActiveAnim(RE::Actor* actor, RE::BSFixedString&, RE::hkStringPtr& animation, float&)
+	{
+		if (!actor->animation) { return false; }
+		animation = actor->animation;
+		return true;
+	}
 	void UpdateNodeTransformLocal(RE::NiAVObject* node, const RE::NiTransform& world)
 	{
 		node->local = node->parent ? node->parent->world.Invert() * world : world;
@@ -494,6 +505,7 @@ namespace
 		bool redsandLegacyTrail = false, redsandActorIsPlayer = false, redsandScopeAllowed = false;
 		bool redsandNativeOnly = false, redsandParticleSelected = false, redsandReleasedSelected = false;
 		bool redsandOrdinaryAllowed = false;
+		bool redsandJumpAttack = false;
 		std::optional<RE::NiColorA> baseColorOverride;
 		std::string Select(const RedsandSettings::Config& config, RE::Actor* actor, RE::TESObjectWEAP* weapon,
 			std::string_view requested, std::string_view installedRibbon,
@@ -509,6 +521,7 @@ namespace
             bool a_bIsLeftHand = false;
             std::string redsandEnchantmentKey, redsandEnchantmentFallback;
 			baseColorOverride.reset();
+			redsandJumpAttack = false;
 #include "../source/TrailActorStyle.inc"
 			std::string trailMeshPath = redsandLegacyTrail ? Settings::attackTrailMeshPath : "RedsandParticles/Default.nif";
 			if (!requested.empty()) { trailMeshPath = requested; }
@@ -516,6 +529,37 @@ namespace
 			return trailMeshPath;
 		}
 	};
+
+	void JumpAttackCustomColorReachesTheNativeRibbon()
+	{
+		constexpr auto native = "Effects/WeaponTrails/AttackTrail.nif";
+		constexpr auto customRibbon = "Effects/WeaponTrails/CustomRibbon.nif";
+		RE::Actor actor;
+		actor.player = true;
+		RE::TESObjectWEAP weapon;
+		ScopeFixture fixture;
+		RedsandSettings::Config config;
+		config.swordEnabled = true;
+		config.swordReleasedTrail = true;
+		config.redsand.color = { true, { 1.f, 0.f, 0.f } };
+		for (const auto filename : {"Animations\\BFCO_JumpAttack.hkx", "Animations/OAR/BFCO_JumpAttackPower.HKX"}) {
+			actor.animation = filename;
+			Check(fixture.Select(config, &actor, &weapon, customRibbon, native) == customRibbon &&
+				fixture.baseColorOverride && fixture.baseColorOverride->red == 1.f &&
+				fixture.baseColorOverride->green == 0.f && fixture.baseColorOverride->alpha == 1.f,
+				"jump fallback ribbon lost the user's tint, mesh or alpha");
+		}
+		fixture.redsandNativeOnly = true;
+		fixture.Select(config, &actor, &weapon, customRibbon, native, Redsand::Weapons::TrailLayer::Precision);
+		Check(fixture.baseColorOverride && fixture.baseColorOverride->red == 1.f &&
+			fixture.baseColorOverride->alpha == Settings::fTrailDefaultBaseColorA,
+			"the Precision layer did not receive the jump color with its own native alpha");
+		fixture.redsandNativeOnly = false;
+		actor.animation = "Animations/attack.hkx";
+		fixture.Select(config, &actor, &weapon, customRibbon, native);
+		Check(!fixture.baseColorOverride || fixture.baseColorOverride->red != 1.f,
+			"grounded ribbon was tinted by the jump policy");
+	}
 
 	void ConstructorScopeCannotReenterParticlesThroughMeshOverrides(bool released)
 	{
@@ -677,6 +721,7 @@ int main()
 		LiveScalarValuesAlwaysUseAuthoredConstants();
 		ConstructorScopeCannotReenterParticlesThroughMeshOverrides(false);
 		ConstructorScopeCannotReenterParticlesThroughMeshOverrides(true);
+		JumpAttackCustomColorReachesTheNativeRibbon();
         HomepageControlsDisabledProfiles();
 		std::cout << "PASS: legacy/converted source discovery, consecutive tip sweep, discontinuity resets, category endpoints, scene propagation and legacy isolation\n";
 		return 0;

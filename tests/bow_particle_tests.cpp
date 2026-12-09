@@ -387,8 +387,10 @@ void ringShapeAndTime()
 		ring.Advance(0.2f, {});
 		check((ring.Particles().front().position - origin).Length() > initialRadius + 20.f, "release ring did not expand rapidly");
 		ring.Advance(0.3f, {});
+		const float planeOffset = (ring.Particles().front().position - origin).Dot(aim);
 		for (const auto& p : ring.Particles()) {
 			const Vec3 offset = p.position - origin;
+			check(std::abs(offset.Dot(aim) - planeOffset) < 0.001f, "expanded release ring lost its plane");
 			const float radius = (offset - aim * offset.Dot(aim)).Length();
 			check(radius > 52.f && radius < 72.f, "release ring failed the reduced-radius requirement");
 		}
@@ -445,7 +447,9 @@ void retirementAndLimits()
 	check(!flight.Empty(), "tail disappeared at impact");
 	flight.Advance(Simulation::maxLifetime, {});
 	check(flight.Empty(), "tail survived beyond maximum lifetime");
-	for (int i = 0; i < 100; ++i) { flight.Ring({}, {}, 1.f, 1.f); }
+	flight.Ring({}, {}, 1.f, 1.f);
+	check(flight.Empty(), "unknown direction emitted a ring on a default axis");
+	for (int i = 0; i < 100; ++i) { flight.Ring({}, {0.f, 1.f, 0.f}, 1.f, 1.f); }
 	check(flight.Particles().size() == Simulation::capacity, "overload was not bounded");
 	flight.Advance(10.f, {});
 	check(flight.Empty(), "overloaded particles did not drain");

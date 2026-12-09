@@ -424,7 +424,7 @@ std::size_t AttackTrail::UpdateRedsandSwingRibbon(RE::NiAVObject& root)
 	});
 	auto* shader = netimmerse_cast<RE::BSEffectShaderProperty*>(geometry.shaderProperty.get());
 	auto* material = shader ? shader->GetMaterial() : nullptr;
-	const auto& custom = redsandConfig.redsand.color;
+	const auto& custom = Redsand::Weapons::MeleeTrailColor(redsandConfig, true, redsandJumpAttack);
 	const std::array rgb = custom.custom ? custom.rgb :
 		std::array{redsandInheritedColor.red, redsandInheritedColor.green, redsandInheritedColor.blue};
 	const float peak = std::max({rgb[0], rgb[1], rgb[2], 0.f});

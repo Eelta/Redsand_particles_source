@@ -75,6 +75,30 @@ struct PrecisionHandler
 
 void Check(bool condition, const char* message) { if (!condition) { throw std::runtime_error(message); } }
 
+void JumpAttackUsesTheSelectedMeleeColor()
+{
+	using namespace Redsand::Weapons;
+	Check(IsBFCOJumpAttack("Animations\\BFCO_JumpAttack.hkx") &&
+		IsBFCOJumpAttack("animations/OpenAnimationReplacer/Replacements/BFCO_JumpAttackPower.HKX") &&
+		!IsBFCOJumpAttack("animations/not-BFCO_JumpAttack.hkx") &&
+		!IsBFCOJumpAttack("BFCO_JumpAttack.hkx/attack.hkx"), "jump clip detection missed a real clip or matched unrelated leaf names");
+	RedsandSettings::Config config;
+	auto& ordinary = config.colors[static_cast<unsigned>(RedsandSettings::ColorTarget::Melee)];
+	auto& arc = config.redsand.color;
+	Check(!MeleeTrailColor(config, false, true).custom && !MeleeTrailColor(config, true, true).custom,
+		"jump color suppressed the inherited tint when neither color is custom");
+	ordinary = { true, { 1.f, 0.f, 0.f } };
+	Check(MeleeTrailColor(config, true, true) == ordinary && !MeleeTrailColor(config, true, false).custom,
+		"ordinary custom color did not reach the jump arc or leaked into normal arcs");
+	ordinary.custom = false;
+	arc = { true, { 0.f, 1.f, 0.f } };
+	Check(MeleeTrailColor(config, false, true) == arc && !MeleeTrailColor(config, false, false).custom,
+		"the arc color did not reach ordinary jump particles or leaked into normal swings");
+	ordinary = { true, { 0.f, 0.f, 0.f } };
+	Check(MeleeTrailColor(config, false, true) == ordinary && MeleeTrailColor(config, true, true) == arc,
+		"distinct layer colors or intentional black were discarded");
+}
+
 void Register(const std::shared_ptr<Node>& attackCollisionNode, Handle actorHandle, int cell, int* weaponItem, bool bIsLeftHand)
 {
 	struct Definition { bool bTrailUseTrueLength = true; std::optional<TrailOverride> trailOverride; } a_collisionDefinition;
@@ -237,6 +261,7 @@ int main()
             Check(!replacement.ShouldAddPrecisionTrail(),"replacement mode stacked the original Precision ribbon");
             RedsandSettings::current={};
         }
+		JumpAttackUsesTheSelectedMeleeColor();
 		RegistrationKeepsTwoVisualsWithoutRecursion();
 		auto& trails = PrecisionHandler::GetSingleton()->_attackTrails;
 		trails.clear();

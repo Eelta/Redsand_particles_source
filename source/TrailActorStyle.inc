@@ -13,3 +13,12 @@ redsandConfig = RedsandSettings::Get();
 			Redsand::Weapons::RedsandArcAllowed(redsandConfig, redsandActorIsPlayer, redsandStaff);
 		redsandScopeAllowed = redsandOrdinaryAllowed || redsandReleasedSelected;
 		redsandLegacyTrail = !redsandScopeAllowed;
+		if (redsandActor && redsandWeapon && redsandWeapon->IsMelee() && !redsandWeapon->IsHandToHandMelee() &&
+			(Redsand::Weapons::OrdinaryMeleeParticlesAllowed(redsandConfig, redsandActorIsPlayer, redsandStaff) ||
+				Redsand::Weapons::RedsandArcAllowed(redsandConfig, redsandActorIsPlayer, redsandStaff))) {
+			RE::BSFixedString project;
+			RE::hkStringPtr animation("");
+			float animationTime = 0.f;
+			redsandJumpAttack = Utils::GetActiveAnim(&*redsandActor, project, animation, animationTime) &&
+				animation.data() && Redsand::Weapons::IsBFCOJumpAttack(animation.data());
+		}
